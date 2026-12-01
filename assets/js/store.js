@@ -18,6 +18,59 @@ window.Store = (function () {
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
 
+  /* ---------------- certificates shipped with the site ----------------
+     These live as real PDF files under /certificates and are merged into
+     whatever dataset is loaded (seed, local cache or cloud), so they show
+     up even when the portfolio data comes from Firestore.
+     Idempotent — matched by id, and skipped once the owner deletes them. */
+  const BUNDLED_CERTS = [
+    {
+      id: 'cert-iot-network-specialist',
+      date: '2025-09-23',
+      title: 'IoT-Network Specialist Certificate Programme',
+      issuer: 'Reliance Foundation Skilling Academy',
+      description: '60-hour online skilling course completed through Skill India Digital Hub (Skill India / NSDC).',
+      attachment: {
+        id: 'att-cert-iot-network',
+        name: 'IoT-Network-Specialist-Certificate.pdf',
+        mime: 'application/pdf',
+        size: 577747,
+        kind: 'pdf',
+        src: 'certificates/iot-network-specialist-certificate.pdf'
+      }
+    },
+    {
+      id: 'cert-yuva-ai-for-all',
+      date: '2026-11-26',
+      title: 'Certificate for Skill Competency — Yuva AI for All',
+      issuer: 'NIELIT · Recognised by NCVET',
+      description: 'Competency assessment cleared at NSQF Level 2 (4 hrs 30 mins, online). Certificate No. 2025092232034136-191247.',
+      attachment: {
+        id: 'att-cert-yuva-ai',
+        name: 'Yuva-AI-for-All-Certificate.pdf',
+        mime: 'application/pdf',
+        size: 93441,
+        kind: 'pdf',
+        src: 'certificates/yuva-ai-for-all-certificate.pdf'
+      }
+    }
+  ];
+
+  function isBundledCert(id) {
+    return BUNDLED_CERTS.some((c) => c.id === id);
+  }
+
+  function mergeBundled(d) {
+    if (!d || typeof d !== 'object') return d;
+    if (!Array.isArray(d.certificates)) d.certificates = [];
+    const gone = (d.settings && d.settings.removedBundled) || [];
+    BUNDLED_CERTS.forEach((c) => {
+      if (gone.indexOf(c.id) !== -1) return;
+      if (!d.certificates.some((x) => x && x.id === c.id)) d.certificates.push(c);
+    });
+    return d;
+  }
+
   /* ---------------- sample content (edit or delete it all) ---------------- */
   function seed() {
     return {
@@ -202,7 +255,7 @@ window.Store = (function () {
   async function init() {
     if (window.__EXPORT__) {
       state.mode = 'export';
-      state.data = window.__EXPORT_DATA__ || seed();
+      state.data = mergeBundled(window.__EXPORT_DATA__ || seed());
       state.ready = true;
       return state;
     }
@@ -210,7 +263,7 @@ window.Store = (function () {
     /* Render instantly from the local cache (or seed data), then upgrade to
        cloud in the background. A slow, blocked or flaky network must never
        leave the page blank — content shows immediately either way. */
-    state.data = loadLocal() || seed();
+    state.data = mergeBundled(loadLocal() || seed());
     state.ready = true;
 
     const fbCfg = window.Auth ? Auth.cloudConfigured() : null;
@@ -228,7 +281,7 @@ window.Store = (function () {
       return firebase.firestore().collection('portfolio').doc('main').get()
         .then((snap) => {
           if (snap.exists) {
-            state.data = sanitize(snap.data());
+            state.data = mergeBundled(sanitize(snap.data()));
             saveLocal();                            // cache live data so slow/offline visits render it instantly
             if (window.Render) Render.all();   /* swap cached data for live cloud data */
           }
@@ -241,7 +294,7 @@ window.Store = (function () {
   }
 
   function reset() {
-    state.data = seed();
+    state.data = mergeBundled(seed());
     save();
   }
 
@@ -277,6 +330,8 @@ window.Store = (function () {
     uid: uid,
     today: today,
     seed: seed,
+    mergeBundled: mergeBundled,
+    isBundledCert: isBundledCert,
     init: init,
     save: save,
     update: update,

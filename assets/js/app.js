@@ -701,7 +701,15 @@ window.App = (function () {
         if (await UI.confirm('Delete this certificate?')) {
           const it = findIn(Store.data.certificates, id);
           if (it && it.attachment) await Files.remove(it.attachment);
-          Store.update((d) => { d.certificates = d.certificates.filter((x) => x.id !== id); });
+          const bundled = !!(Store.isBundledCert && Store.isBundledCert(id));
+          Store.update((d) => {
+            d.certificates = d.certificates.filter((x) => x.id !== id);
+            if (bundled) { /* remember it so the shipped copy does not come back */
+              d.settings = d.settings || {};
+              const gone = d.settings.removedBundled || (d.settings.removedBundled = []);
+              if (gone.indexOf(id) === -1) gone.push(id);
+            }
+          });
           Render.all(); UI.toast('Deleted', 'ok');
         }
         break;
